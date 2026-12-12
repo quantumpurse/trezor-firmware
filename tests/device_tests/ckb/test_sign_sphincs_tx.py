@@ -682,6 +682,31 @@ def test_sign_sphincs_tx_rejects_duplicate_input_outpoint(test_ctx: TrezorTestCo
     )
 
 
+def test_sign_sphincs_tx_rejects_a_token_input(test_ctx: TrezorTestContext):
+    # No screen shows a spent token, so the host could destroy it unseen by
+    # returning its CKB as plain change.
+    session = _load_sphincs_session(test_ctx)
+    lock_args, _ = _sphincs_lock(session)
+
+    token_data = (1000).to_bytes(16, "little")
+    spent = _sphincs_cell(
+        lock_args,
+        1000 * SHANNON,
+        type_code_hash=b"\x22" * 32,
+        type_hash_type=1,
+        type_args=b"\x33" * 32,
+        data=token_data,
+    )
+    prev_hash = prevtx.raw_tx_hash([], [spent], [token_data], [])
+    _expect_sign_failure(
+        session,
+        "Input carries a token or data",
+        inputs=[ckb.create_cell_input(tx_hash=prev_hash, index=0)],
+        outputs=[_external_output(1000 * SHANNON - 1000)],
+        prev_txs={prev_hash: ckb.create_prev_tx(outputs=[spent])},
+    )
+
+
 def test_sign_sphincs_tx_rejects_wrong_sign_group(test_ctx: TrezorTestContext):
     # The claimed group (input 0) does not match where the signer's lock really
     # is (input 1); the host's witness layout was built for the wrong index.
