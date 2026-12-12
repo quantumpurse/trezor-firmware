@@ -492,6 +492,16 @@ def _is_dao_type_script(cell: "CKBCellOutput") -> bool:
     )
 
 
+def _is_plain_or_dao_cell(cell: "CKBCellOutput") -> bool:
+    """A cell holding only CKB: no type script and no data, or exactly the Nervos
+    DAO type script with its 8 bytes of data. Anything else carries a token, an
+    NFT or app data, which no confirmation screen shows."""
+    data = bytes(cell.data) if cell.data else b""
+    if cell.type_code_hash is None:
+        return not data
+    return _is_dao_type_script(cell) and len(data) == 8
+
+
 async def _confirm_output_type_script(cell: "CKBCellOutput") -> None:
     """Confirm what an output's type script means, before its address and amount.
 
@@ -904,6 +914,10 @@ async def sign_tx(msg: "CKBSignTx", keychain: "Keychain") -> "CKBTxRequest":
         if index >= len(outs):
             raise DataError("Input previous_output_index out of range")
         spent = outs[index]
+        # The screens show only CKB amounts, so spending a token, an NFT or data
+        # would move or destroy it without the user seeing.
+        if not _is_plain_or_dao_cell(spent):
+            raise DataError("Input carries a token or data")
         if _is_dao_withdrawing_cell(spent):
             # A DAO withdrawal unlocks deposit + compensation, so total_out may
             # validly exceed the plain input capacity. Credit the verified

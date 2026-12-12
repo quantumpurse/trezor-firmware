@@ -1142,6 +1142,39 @@ def test_sign_tx_rejects_duplicate_input_outpoint(session: Session):
     )
 
 
+def test_sign_tx_rejects_a_token_input(session: Session):
+    # No screen shows a spent token, so the host could destroy it unseen by
+    # returning its CKB as plain change.
+    token_data = (1000).to_bytes(16, "little")
+    token_cell = ckb.create_cell_output(
+        capacity=10_000_001_000,
+        lock_code_hash=prevtx.LOCK_CODE_HASH,
+        lock_hash_type=1,
+        lock_args=SENDER_LOCK_ARGS,
+        type_code_hash=b"\x22" * 32,
+        type_hash_type=1,
+        type_args=b"\x33" * 32,
+        data=token_data,
+    )
+    prev_hash = prevtx.raw_tx_hash([], [token_cell], [token_data], [])
+    inputs = [ckb.create_cell_input(tx_hash=prev_hash, index=0)]
+    outputs = [
+        ckb.create_cell_output(
+            capacity=10_000_000_000,
+            lock_code_hash=prevtx.LOCK_CODE_HASH,
+            lock_hash_type=1,
+            lock_args="ab" * 20,
+        )
+    ]
+    _expect_sign_failure(
+        session,
+        "Input carries a token or data",
+        inputs,
+        outputs,
+        {prev_hash: ckb.create_prev_tx(outputs=[token_cell])},
+    )
+
+
 def test_sign_tx_rejects_duplicate_sign_group_indices(session: Session):
     inputs, outputs, prev_txs = _transfer_components(n_inputs=2)
     _expect_sign_failure(

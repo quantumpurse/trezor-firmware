@@ -52,6 +52,7 @@ from .sign_tx import (
     _confirm_output_type_script,
     _dao_withdraw_value,
     _is_dao_withdrawing_cell,
+    _is_plain_or_dao_cell,
     _serialize_bytes,
     _serialize_cell_output,
     _serialize_uint32_le,
@@ -397,6 +398,10 @@ async def sign_sphincs_tx(msg: "CKBSphincsPlusSignTx") -> "CKBTxRequest":
             if index >= len(prev_outputs):
                 raise DataError("Input previous_output_index out of range")
             spent = prev_outputs[index]
+            # The screens show only CKB amounts, so spending a token, an NFT or
+            # data would move or destroy it without the user seeing.
+            if not _is_plain_or_dao_cell(spent):
+                raise DataError("Input carries a token or data")
             if _is_dao_withdrawing_cell(spent):
                 # A DAO withdrawal unlocks deposit + compensation, so total_out
                 # may validly exceed the plain input capacity. Credit the
