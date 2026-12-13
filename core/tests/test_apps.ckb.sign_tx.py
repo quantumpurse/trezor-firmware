@@ -17,6 +17,7 @@ if _CKB:
         _compute_sighash_all,
         _is_dao_type_script,
         _is_dao_withdrawing_cell,
+        _is_plain_or_dao_cell,
         _occupied_capacity,
         _serialize_cell_dep,
         _serialize_cell_input,
@@ -306,6 +307,39 @@ class TestCkbDaoCells(unittest.TestCase):
         # wrong data size
         self.assertFalse(_is_dao_withdrawing_cell(dao_cell(b"\x01" * 7)))
         self.assertFalse(_is_dao_withdrawing_cell(_cell()))
+
+    def test_only_plain_or_dao_cells_are_spendable(self):
+        def dao_cell(data, type_args=b""):
+            return _cell(
+                type_code_hash=DAO_CODE_HASH,
+                type_hash_type=1,
+                type_args=type_args,
+                data=data,
+            )
+
+        self.assertTrue(_is_plain_or_dao_cell(_cell()))
+        self.assertTrue(_is_plain_or_dao_cell(dao_cell(bytes(8))))  # fresh deposit
+        self.assertTrue(  # withdrawing cell
+            _is_plain_or_dao_cell(dao_cell((100).to_bytes(8, "little")))
+        )
+
+        # data without a type script
+        self.assertFalse(_is_plain_or_dao_cell(_cell(data=b"\x01")))
+        self.assertFalse(
+            # a token: some other type script, with an amount as data
+            _is_plain_or_dao_cell(
+                _cell(
+                    type_code_hash=b"\x22" * 32,
+                    type_hash_type=1,
+                    type_args=b"\x33" * 32,
+                    data=(1000).to_bytes(16, "little"),
+                )
+            )
+        )
+        # near-miss: DAO code hash but with args
+        self.assertFalse(_is_plain_or_dao_cell(dao_cell(bytes(8), type_args=b"\x01")))
+        # DAO type script with the wrong data size
+        self.assertFalse(_is_plain_or_dao_cell(dao_cell(b"\x01" * 7)))
 
     def test_occupied_capacity(self):
         # 8 (capacity) + 33 (lock) + 20 (args) + 33 (type) + 0 (type args) + 8
